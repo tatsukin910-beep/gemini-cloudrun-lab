@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini Cloud Run Lab — Test UI</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --success: #16a34a;
+      --success-soft: #f0fdf4;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 32px auto;
+      padding: 0 20px 48px;
+    }
+
+    header {
+      margin-bottom: 24px;
+    }
+
+    .badge {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.6rem;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: 1fr 220px;
+      gap: 12px;
+      align-items: end;
+    }
+
+    @media (max-width: 640px) {
+      .settings-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+
+    input[type="text"],
+    input[type="url"],
+    input[type="password"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+      border-color: transparent;
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 110px;
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      align-items: center;
+    }
+
+    .btn-chip {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
+    .btn-chip:hover {
+      background: var(--bg);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .field { margin-bottom: 14px; }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 640px) {
+      .row-2 { grid-template-columns: 1fr; }
+    }
+
+    .range-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .range-wrap input[type="range"] {
+      flex: 1;
+    }
+
+    .range-val {
+      min-width: 36px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 18px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .status-line {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-left: 10px;
+    }
+
+    .result-box {
+      margin-top: 18px;
+      padding: 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .error-box {
+      margin-top: 18px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      border: 1px solid #fecaca;
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-size: 0.9rem;
+      white-space: pre-wrap;
+    }
+
+    .summary-card {
+      margin-top: 18px;
+      padding: 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+
+    .summary-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .summary-title {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+
+    .sentiment {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .sentiment.positive { background: var(--success-soft); color: var(--success); }
+    .sentiment.neutral { background: var(--accent-soft); color: var(--accent); }
+    .sentiment.negative { background: var(--danger-soft); color: var(--danger); }
+
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .tag {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    details {
+      margin-top: 14px;
+      font-size: 0.85rem;
+    }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.82rem;
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <span class="badge">Phase 3: Frontend Lab</span>
+      <h1>Gemini Cloud Run Lab — Test UI</h1>
+      <p class="subtitle">
+        ブラウザから Cloud Run / ローカル FastAPI の <code>/chat</code> と <code>/summarize</code> を直接テストできます。
+      </p>
+    </header>
+
+    <section class="card">
+      <div class="settings-grid">
+        <div>
+          <label for="apiBase">API ベース URL</label>
+          <input
+            id="apiBase"
+            type="url"
+            value="https://gemini-cloudrun-lab-git-909801399684.asia-northeast2.run.app"
+            placeholder="https://..."
+          />
+        </div>
+        <div>
+          <label for="apiKey">X-API-Key（任意）</label>
+          <input id="apiKey" type="password" placeholder="未設定時は空のまま" />
+        </div>
+      </div>
+      <div class="preset-row">
+        <span style="font-size:0.82rem;color:var(--muted);">接続先プリセット:</span>
+        <button type="button" class="btn-chip" data-url="https://gemini-cloudrun-lab-git-909801399684.asia-northeast2.run.app">
+          本番 Cloud Run
+        </button>
+        <button type="button" class="btn-chip" data-url="http://localhost:8080">
+          ローカル (localhost:8080)
+        </button>
+        <button type="button" class="btn-chip" id="healthBtn">
+          /health チェック
+        </button>
+        <span id="healthStatus" class="status-line"></span>
+      </div>
+    </section>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="chat">POST /chat（対話）</button>
+      <button type="button" class="tab-btn" data-tab="summarize">POST /summarize（構造化要約）</button>
+    </div>
+
+    <!-- Chat Panel -->
+    <section id="panel-chat" class="card panel active">
+      <form id="chatForm">
+        <div class="field">
+          <label for="chatPrompt">プロンプト（必須・最大4000文字）</label>
+          <textarea id="chatPrompt" required maxlength="4000" placeholder="例: Cloud Run のメリットを3つ教えて"></textarea>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="chatSystem">System Instruction（任意・最大2000文字）</label>
+            <input id="chatSystem" type="text" maxlength="2000" placeholder="例: 初心者向けに簡潔に答えてください" />
+          </div>
+          <div class="field">
+            <label for="chatTemp">Temperature</label>
+            <div class="range-wrap">
+              <input id="chatTemp" type="range" min="0" max="2" step="0.1" value="0.7" />
+              <span id="chatTempVal" class="range-val">0.7</span>
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="btn-primary" id="chatSubmit">送信する</button>
+        <span id="chatMeta" class="status-line"></span>
+      </form>
+      <div id="chatError" class="error-box hidden"></div>
+      <div id="chatResult" class="result-box hidden"></div>
+    </section>
+
+    <!-- Summarize Panel -->
+    <section id="panel-summarize" class="card panel">
+      <form id="sumForm">
+        <div class="field">
+          <label for="sumText">要約したいテキスト（必須・最大8000文字）</label>
+          <textarea
+            id="sumText"
+            required
+            maxlength="8000"
+            placeholder="ここに長文やメモを貼り付けてください..."
+          ></textarea>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="sumLang">出力言語</label>
+            <select id="sumLang">
+              <option value="ja" selected>日本語 (ja)</option>
+              <option value="en">English (en)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sumTemp">Temperature</label>
+            <div class="range-wrap">
+              <input id="sumTemp" type="range" min="0" max="2" step="0.1" value="0.2" />
+              <span id="sumTempVal" class="range-val">0.2</span>
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="btn-primary" id="sumSubmit">構造化要約を実行</button>
+        <span id="sumMeta" class="status-line"></span>
+      </form>
+      <div id="sumError" class="error-box hidden"></div>
+      <div id="sumResult" class="summary-card hidden">
+        <div class="summary-header">
+          <h2 id="sumTitle" class="summary-title"></h2>
+          <span id="sumSentiment" class="sentiment"></span>
+        </div>
+        <p id="sumBody"></p>
+        <h3 style="font-size:0.95rem;margin:14px 0 6px;">重要ポイント</h3>
+        <ul id="sumPoints" style="margin:0;padding-left:20px;"></ul>
+        <div id="sumTags" class="tag-list"></div>
+        <details>
+          <summary>生の JSON レスポンスを見る</summary>
+          <pre id="sumRaw"></pre>
+        </details>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const apiBaseInput = document.getElementById("apiBase");
+    const apiKeyInput = document.getElementById("apiKey");
+    const healthStatus = document.getElementById("healthStatus");
+
+    function getBaseUrl() {
+      return apiBaseInput.value.trim().replace(/\/+$/, "");
+    }
+
+    function buildHeaders() {
+      const headers = { "Content-Type": "application/json" };
+      const key = apiKeyInput.value.trim();
+      if (key) headers["X-API-Key"] = key;
+      return headers;
+    }
+
+    async function postJson(path, body) {
+      const start = performance.now();
+      const res = await fetch(`${getBaseUrl()}${path}`, {
+        method: "POST",
+        headers: buildHeaders(),
+        body: JSON.stringify(body),
+      });
+      const elapsed = Math.round(performance.now() - start);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data);
+        throw new Error(`HTTP ${res.status}: ${detail || res.statusText}`);
+      }
+      return { data, elapsed };
+    }
+
+    // Preset buttons
+    document.querySelectorAll(".btn-chip[data-url]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        apiBaseInput.value = btn.dataset.url;
+        healthStatus.textContent = "";
+      });
+    });
+
+    // Health check
+    document.getElementById("healthBtn").addEventListener("click", async () => {
+      healthStatus.textContent = "確認中...";
+      try {
+        const res = await fetch(`${getBaseUrl()}/health`);
+        const data = await res.json();
+        healthStatus.textContent = res.ok ? `OK (${JSON.stringify(data)})` : `Error ${res.status}`;
+      } catch (err) {
+        healthStatus.textContent = `接続失敗: ${err.message}`;
+      }
+    });
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    // Range sliders
+    const chatTemp = document.getElementById("chatTemp");
+    const chatTempVal = document.getElementById("chatTempVal");
+    chatTemp.addEventListener("input", () => { chatTempVal.textContent = chatTemp.value; });
+
+    const sumTemp = document.getElementById("sumTemp");
+    const sumTempVal = document.getElementById("sumTempVal");
+    sumTemp.addEventListener("input", () => { sumTempVal.textContent = sumTemp.value; });
+
+    // Chat submit
+    document.getElementById("chatForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById("chatSubmit");
+      const meta = document.getElementById("chatMeta");
+      const errBox = document.getElementById("chatError");
+      const resBox = document.getElementById("chatResult");
+
+      errBox.classList.add("hidden");
+      resBox.classList.add("hidden");
+      submitBtn.disabled = true;
+      meta.textContent = "生成中...";
+
+      try {
+        const payload = {
+          prompt: document.getElementById("chatPrompt").value,
+          temperature: Number(chatTemp.value),
+        };
+        const sys = document.getElementById("chatSystem").value.trim();
+        if (sys) payload.system_instruction = sys;
+
+        const { data, elapsed } = await postJson("/chat", payload);
+        resBox.textContent = data.reply || "(空の応答)";
+        resBox.classList.remove("hidden");
+        meta.textContent = `model: ${data.model} / ${elapsed} ms`;
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove("hidden");
+        meta.textContent = "";
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    // Summarize submit
+    document.getElementById("sumForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById("sumSubmit");
+      const meta = document.getElementById("sumMeta");
+      const errBox = document.getElementById("sumError");
+      const resCard = document.getElementById("sumResult");
+
+      errBox.classList.add("hidden");
+      resCard.classList.add("hidden");
+      submitBtn.disabled = true;
+      meta.textContent = "解析中...";
+
+      try {
+        const payload = {
+          text: document.getElementById("sumText").value,
+          language: document.getElementById("sumLang").value,
+          temperature: Number(sumTemp.value),
+        };
+        const { data, elapsed } = await postJson("/summarize", payload);
+        const r = data.result;
+
+        document.getElementById("sumTitle").textContent = r.title;
+        document.getElementById("sumBody").textContent = r.summary;
+
+        const sentEl = document.getElementById("sumSentiment");
+        sentEl.textContent = r.sentiment;
+        sentEl.className = `sentiment ${r.sentiment}`;
+
+        const pointsEl = document.getElementById("sumPoints");
+        pointsEl.innerHTML = "";
+        (r.key_points || []).forEach((pt) => {
+          const li = document.createElement("li");
+          li.textContent = pt;
+          pointsEl.appendChild(li);
+        });
+
+        const tagsEl = document.getElementById("sumTags");
+        tagsEl.innerHTML = "";
+        (r.tags || []).forEach((tag) => {
+          const span = document.createElement("span");
+          span.className = "tag";
+          span.textContent = `#${tag}`;
+          tagsEl.appendChild(span);
+        });
+
+        document.getElementById("sumRaw").textContent = JSON.stringify(data, null, 2);
+        resCard.classList.remove("hidden");
+        meta.textContent = `model: ${data.model} / ${elapsed} ms`;
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove("hidden");
+        meta.textContent = "";
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,11 +1,12 @@
 from functools import lru_cache
 import os
+from pathlib import Path
 import secrets
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
@@ -191,6 +192,7 @@ def index() -> str:
   <h2>エンドポイント</h2>
   <ul>
     <li><code>GET /</code> — この稼働確認ページ</li>
+    <li><code>GET /ui</code> — <a href="/ui">テスト用フロントエンド UI（/chat・/summarize）</a></li>
     <li><code>GET /health</code> — ヘルスチェック（<code>{{"status": "ok"}}</code>）</li>
     <li><code>POST /chat</code> — テキスト生成（<code>system_instruction</code> / <code>temperature</code> 対応）</li>
     <li><code>POST /summarize</code> — 構造化出力 JSON 応答（タイトル・要約・箇条書き・タグ・トーン）</li>
@@ -204,6 +206,11 @@ def index() -> str:
 </body>
 </html>
 """
+
+
+@app.get("/ui", response_class=FileResponse)
+def ui() -> FileResponse:
+    return FileResponse(Path(__file__).with_name("ui.html"), media_type="text/html")
 
 
 @app.get("/health")
