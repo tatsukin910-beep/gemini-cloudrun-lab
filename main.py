@@ -137,6 +137,51 @@ class SummarizeResponse(BaseModel):
     result: SummaryResult
 
 
+class CmaAnalyzeRequest(BaseModel):
+    text: str = Field(
+        ...,
+        min_length=1,
+        max_length=8000,
+        description="構造整理したい研究メモ・テキスト",
+    )
+    focus: str | None = Field(
+        default=None,
+        max_length=500,
+        description="特に着目したい観点（任意）",
+    )
+    temperature: float | None = Field(
+        default=0.2,
+        ge=0.0,
+        le=2.0,
+        description="出力のランダム性 (0.0〜2.0)",
+    )
+
+
+class CmaAnalysisResult(BaseModel):
+    overview: str = Field(..., description="非診断的・構造的観点からの全体整理（2〜3文）")
+    relevant_layers: list[str] = Field(
+        ...,
+        description="関連し得るCMAの層（L1 孤立 / L2 依存固定 / L3 正常化 / L4 制度的不応答 / L5 長期的作用の帰結）と簡潔な説明",
+    )
+    structural_dynamics: list[str] = Field(
+        ...,
+        description="閉鎖環境や助けにくさが維持される構造的力学（3〜5点）",
+    )
+    research_questions: list[str] = Field(
+        ...,
+        description="理論検討・学術研究に向けた今後の論点や問い（2〜4点）",
+    )
+    non_diagnostic_note: str = Field(
+        ...,
+        description="非診断的枠組みとしての留意事項（個人の診断や臨床助言を行わない旨）",
+    )
+
+
+class CmaAnalyzeResponse(BaseModel):
+    model: str
+    result: CmaAnalysisResult
+
+
 @app.get("/", response_class=HTMLResponse)
 def index() -> str:
     return f"""<!DOCTYPE html>
@@ -196,6 +241,7 @@ def index() -> str:
     <li><code>GET /health</code> — ヘルスチェック（<code>{{"status": "ok"}}</code>）</li>
     <li><code>POST /chat</code> — テキスト生成（<code>system_instruction</code> / <code>temperature</code> 対応）</li>
     <li><code>POST /summarize</code> — 構造化出力 JSON 応答（タイトル・要約・箇条書き・タグ・トーン）</li>
+    <li><code>POST /cma-analyze</code> — CMA 5層構造モデルに基づく非診断的構造整理（JSON 応答）</li>
     <li><code>GET /docs</code> — <a href="/docs">Swagger UI（ブラウザから API を試せます）</a></li>
   </ul>
 
@@ -261,6 +307,45 @@ def summarize(request: SummarizeRequest) -> SummarizeResponse:
             raise ValueError("Empty response from Gemini API")
         result = SummaryResult.model_validate_json(raw_text)
         return SummarizeResponse(model=MODEL_NAME, result=result)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Gemini API error: {exc}") from exc
+
+
+CMA_SYSTEM_INSTRUCTION = (
+    "あなたは複合的多層的虐待（CMA: Complex Multilayered Abuse）の研究支援アシスタントです。"
+    "CMAは個人の心理診断や臨床助言を行う枠組みではなく、閉鎖環境が維持される仕組みを分析する非診断的概念フレームワーク"
+    "（Experience ≠ Theory）です。5層モデル（L1: 孤立、L2: 依存固定、L3: 正常化、L4: 制度的不応答、"
+    "L5: 長期的作用に伴う帰結）を参照し、入力されたテキストを構造的・学術的な観点から日本語で整理し、"
+    "指定の JSON スキーマに従って出力してください。医療・心理的診断や断定的な個人評価は行わないでください。"
+)
+
+
+@app.post("/cma-analyze", response_model=CmaAnalyzeResponse, dependencies=[Depends(verify_api_key)])
+def cma_analyze(request: CmaAnalyzeRequest) -> CmaAnalyzeResponse:
+    try:
+        client = get_genai_client()
+        user_content = request.text
+        if request.focus and request.focus.strip():
+            user_content = f"【着目したい観点】\n{request.focus.strip()}\n\n【対象テキスト】\n{request.text}"
+
+        config = _build_generate_config(
+            system_instruction=CMA_SYSTEM_INSTRUCTION,
+            temperature=request.temperature,
+            response_mime_type="application/json",
+            response_schema=CmaAnalysisResult,
+        )
+        response = client.models.generate_content(
+            model=MODEL_NAME,
+            contents=user_content,
+            config=config,
+        )
+        raw_text = (response.text or "").strip()
+        if not raw_text:
+            raise ValueError("Empty response from Gemini API")
+        result = CmaAnalysisResult.model_validate_json(raw_text)
+        return CmaAnalyzeResponse(model=MODEL_NAME, result=result)
     except HTTPException:
         raise
     except Exception as exc:
