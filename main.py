@@ -161,7 +161,7 @@ class CmaAnalysisResult(BaseModel):
     overview: str = Field(..., description="非診断的・構造的観点からの全体整理（2〜3文）")
     relevant_layers: list[str] = Field(
         ...,
-        description="関連し得るCMAの層（L1 孤立 / L2 依存固定 / L3 正常化 / L4 制度的不応答 / L5 長期的作用の帰結）と簡潔な説明",
+        description="関連し得るCMAの層（L1 孤立・情報遮断 / L2 依存固定 / L3 正常化・ガスライティング / L4 制度的無応答 / L5 身体・記憶の断片化［結果層］）と簡潔な説明",
     )
     structural_dynamics: list[str] = Field(
         ...,
@@ -316,9 +316,9 @@ def summarize(request: SummarizeRequest) -> SummarizeResponse:
 CMA_SYSTEM_INSTRUCTION = (
     "あなたは複合的多層的虐待（CMA: Complex Multilayered Abuse）の研究支援アシスタントです。"
     "CMAは個人の心理診断や臨床助言を行う枠組みではなく、閉鎖環境が維持される仕組みを分析する非診断的概念フレームワーク"
-    "（Experience ≠ Theory）です。5層モデル（L1: 孤立、L2: 依存固定、L3: 正常化、L4: 制度的不応答、"
-    "L5: 長期的作用に伴う帰結）を参照し、入力されたテキストを構造的・学術的な観点から日本語で整理し、"
-    "指定の JSON スキーマに従って出力してください。医療・心理的診断や断定的な個人評価は行わないでください。"
+    "（Experience ≠ Theory）です。5層モデル（L1 孤立・情報遮断／L2 依存固定／L3 正常化・ガスライティング／"
+    "L4 制度的無応答／L5 身体・記憶の断片化［結果層］）を参照し、入力されたテキストを構造的・学術的な観点から"
+    "日本語で整理し、指定の JSON スキーマに従って出力してください。医療・心理的診断や断定的な個人評価は行わないでください。"
 )
 
 
