@@ -136,6 +136,41 @@ class WeeklySeoUnitTests(unittest.TestCase):
         self.assertFalse(by_path["/sitemap-index.xml"]["ok"])
         self.assertIn("timed out", by_path["/sitemap-index.xml"]["error"])
 
+    def test_check_public_urls_health_normalizes_sc_domain(self) -> None:
+        expected_urls = [
+            "https://tatsuki-nakamura.com/",
+            "https://tatsuki-nakamura.com/.well-known/health",
+            "https://tatsuki-nakamura.com/llms.txt",
+            "https://tatsuki-nakamura.com/sitemap-index.xml",
+        ]
+
+        requested_direct: list[str] = []
+
+        def fake_urlopen_direct(req, timeout):
+            requested_direct.append(req.full_url)
+            return _FakeHTTPResponse(status=200)
+
+        with patch.object(weekly_seo, "urlopen", side_effect=fake_urlopen_direct):
+            results_direct = weekly_seo.check_public_urls_health("sc-domain:tatsuki-nakamura.com")
+
+        self.assertEqual(requested_direct, expected_urls)
+        self.assertTrue(all(item["ok"] and item["status_code"] == 200 for item in results_direct))
+
+        requested_env: list[str] = []
+
+        def fake_urlopen_env(req, timeout):
+            requested_env.append(req.full_url)
+            return _FakeHTTPResponse(status=200)
+
+        with (
+            patch.dict(os.environ, {"GSC_SITE_URL": "sc-domain:tatsuki-nakamura.com"}),
+            patch.object(weekly_seo, "urlopen", side_effect=fake_urlopen_env),
+        ):
+            results_env = weekly_seo.check_public_urls_health()
+
+        self.assertEqual(requested_env, expected_urls)
+        self.assertTrue(all(item["ok"] and item["status_code"] == 200 for item in results_env))
+
     def test_analyze_queries_with_gemini_prompt_includes_sections_4_and_5(self) -> None:
         gsc_data = {
             "site_url": "https://tatsuki-nakamura.com/",

@@ -249,7 +249,10 @@ def check_public_urls_health(
     timeout: float = HEALTH_CHECK_TIMEOUT_SECONDS,
 ) -> list[dict[str, Any]]:
     """主要公開URLに対して軽量な GET 死活チェックを行い、HTTP ステータス一覧を返す。"""
-    base = (base_url or _get_site_url()).rstrip("/")
+    raw_base = (base_url or _get_site_url()).strip()
+    if raw_base.startswith("sc-domain:"):
+        raw_base = "https://" + raw_base[len("sc-domain:"):].lstrip("/")
+    base = raw_base.rstrip("/")
     results: list[dict[str, Any]] = []
 
     for path in HEALTH_CHECK_PATHS:
