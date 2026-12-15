@@ -11,6 +11,8 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
+from weekly_seo import router as weekly_seo_router
+
 PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT", "project-4cf3a8a0-1851-404f-a33")
 LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "global")
 MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
@@ -49,6 +51,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(weekly_seo_router)
 
 
 def verify_api_key(
