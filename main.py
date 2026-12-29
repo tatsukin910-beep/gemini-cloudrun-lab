@@ -69,7 +69,7 @@ def verify_api_key(
 def get_genai_client() -> genai.Client:
     """ADC 認証を使って Vertex AI 経由で Gemini に接続するクライアントを返す。"""
     return genai.Client(
-        vertexai=True,
+        enterprise=True,
         project=PROJECT_ID,
         location=LOCATION,
     )
@@ -78,7 +78,6 @@ def get_genai_client() -> genai.Client:
 def _build_generate_config(
     *,
     system_instruction: str | None = None,
-    temperature: float | None = None,
     response_mime_type: str | None = None,
     response_schema: type[BaseModel] | None = None,
 ) -> types.GenerateContentConfig | None:
@@ -86,8 +85,6 @@ def _build_generate_config(
     kwargs: dict[str, object] = {}
     if system_instruction:
         kwargs["system_instruction"] = system_instruction
-    if temperature is not None:
-        kwargs["temperature"] = temperature
     if response_mime_type:
         kwargs["response_mime_type"] = response_mime_type
     if response_schema is not None:
@@ -274,7 +271,6 @@ def chat(request: ChatRequest) -> ChatResponse:
         client = get_genai_client()
         config = _build_generate_config(
             system_instruction=request.system_instruction,
-            temperature=request.temperature,
         )
         response = client.models.generate_content(
             model=MODEL_NAME,
@@ -297,7 +293,6 @@ def summarize(request: SummarizeRequest) -> SummarizeResponse:
             system_instruction=(
                 f"与えられたテキストを分析し、指定の JSON スキーマに従って {request.language} で構造化してください。"
             ),
-            temperature=request.temperature,
             response_mime_type="application/json",
             response_schema=SummaryResult,
         )
@@ -336,7 +331,6 @@ def cma_analyze(request: CmaAnalyzeRequest) -> CmaAnalyzeResponse:
 
         config = _build_generate_config(
             system_instruction=CMA_SYSTEM_INSTRUCTION,
-            temperature=request.temperature,
             response_mime_type="application/json",
             response_schema=CmaAnalysisResult,
         )
