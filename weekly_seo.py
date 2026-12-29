@@ -52,7 +52,7 @@ def _get_internal_api_key() -> str:
 def get_genai_client() -> genai.Client:
     """ADC 認証を使って Vertex AI 経由で Gemini に接続するクライアントを返す（main.py と同一設定）。"""
     return genai.Client(
-        vertexai=True,
+        enterprise=True,
         project=PROJECT_ID,
         location=LOCATION,
     )
