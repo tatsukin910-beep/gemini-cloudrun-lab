@@ -1,5 +1,6 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 from datetime import datetime, timedelta, timezone
+import io
 import json
 import os
 import sys
@@ -299,6 +300,87 @@ class EndpointsRegressionTests(unittest.TestCase):
         self.assertEqual(body["weekly_diff"], fake_diff)
         self.assertEqual(body["health_checks"], fake_health)
         self.assertEqual(body["report_markdown"], "mock-markdown")
+
+    def test_weekly_seo_endpoint_emits_single_line_structured_json_without_secrets(self) -> None:
+        dummy_secret = "unit-test-secret-do-not-log-99999"
+        fake_gsc_28 = {
+            "site_url": "https://tatsuki-nakamura.com/",
+            "start_date": "2026-11-15",
+            "end_date": "2026-12-12",
+            "total_queries": 1,
+            "queries": [{"query": "閉鎖環境", "clicks": 2, "impressions": 30, "ctr": 6.67, "position": 9.1}],
+        }
+        fake_diff = {
+            "recent_period": {"start_date": "2026-12-06", "end_date": "2026-12-12"},
+            "previous_period": {"start_date": "2026-11-29", "end_date": "2026-12-05"},
+            "recent_total_queries": 1,
+            "previous_total_queries": 0,
+            "new_queries": [{"query": "閉鎖環境", "impressions": 30, "clicks": 2, "ctr": 6.67, "position": 9.1}],
+            "increased_queries": [],
+        }
+        fake_health = [
+            {"path": "/", "url": "https://tatsuki-nakamura.com/", "status_code": 200, "ok": True, "elapsed_ms": 50, "error": None},
+        ]
+        multiline_markdown = "## レポート\n1. 検索ニーズ要約\n2. note 案3本"
+
+        buf = io.StringIO()
+        with (
+            patch.dict(os.environ, {"API_KEY": dummy_secret}, clear=False),
+            patch.object(weekly_seo, "_build_searchconsole_service", return_value=MagicMock()),
+            patch.object(weekly_seo, "fetch_non_brand_queries", return_value=fake_gsc_28),
+            patch.object(weekly_seo, "fetch_weekly_query_diff", return_value=fake_diff),
+            patch.object(weekly_seo, "check_public_urls_health", return_value=fake_health),
+            patch.object(weekly_seo, "analyze_queries_with_gemini", return_value=multiline_markdown),
+            redirect_stdout(buf),
+        ):
+            res = self.client.post(
+                "/internal/weekly-seo",
+                headers={"X-API-Key": dummy_secret},
+            )
+
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+
+        raw_stdout = buf.getvalue()
+        lines = raw_stdout.splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertNotIn(dummy_secret, raw_stdout)
+
+        entry = json.loads(lines[0])
+        self.assertEqual(entry["severity"], "INFO")
+        self.assertEqual(entry["event"], "weekly_seo_report")
+        self.assertEqual(entry["generated_at"], body["generated_at"])
+        self.assertIn("report", entry)
+        self.assertEqual(entry["report"]["weekly_diff"], fake_diff)
+        self.assertEqual(entry["report"]["health_checks"], fake_health)
+        self.assertEqual(entry["report"]["report_markdown"], multiline_markdown)
+
+    def test_emit_weekly_seo_log_truncates_oversized_payload(self) -> None:
+        oversized_payload = {
+            "status": "ok",
+            "generated_at": "2026-12-28T09:00:00+09:00",
+            "period": {"start_date": "2026-11-28", "end_date": "2026-12-25"},
+            "total_queries": 100,
+            "top_queries": [{"query": f"q{i}", "impressions": i} for i in range(50)],
+            "weekly_diff": {
+                "new_queries": [{"query": f"new{i}", "impressions": i} for i in range(50)],
+                "increased_queries": [{"query": f"inc{i}", "impressions_diff": i} for i in range(50)],
+            },
+            "health_checks": [{"path": "/", "status_code": 200, "ok": True}],
+            "report_markdown": "日本語レポート本文\n" * 2000,
+        }
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            weekly_seo._emit_weekly_seo_log(oversized_payload, max_bytes=4096)
+
+        lines = buf.getvalue().splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertLessEqual(len(lines[0].encode("utf-8")), 4096)
+        entry = json.loads(lines[0])
+        self.assertEqual(entry["severity"], "INFO")
+        self.assertEqual(entry["event"], "weekly_seo_report")
+        self.assertTrue(entry["report"]["truncated"])
+        self.assertTrue(entry["report"]["report_markdown"].endswith("...(truncated)"))
 
     def test_existing_endpoints_unaffected(self) -> None:
         # 1. GET /health
