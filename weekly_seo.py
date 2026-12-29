@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
+import json
 import os
 import secrets
 import time
@@ -20,6 +21,7 @@ PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT", "project-4cf3a8a0-1851-404f-a33")
 LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "global")
 MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-helium")
 HEALTH_CHECK_TIMEOUT_SECONDS = 5.0
+MAX_LOG_ENTRY_BYTES = 200_000
 HEALTH_CHECK_PATHS = [
     "/",
     "/.well-known/health",
@@ -411,6 +413,66 @@ def analyze_queries_with_gemini(
     return (response.text or "").strip()
 
 
+def _truncate_utf8(text: str, max_bytes: int) -> str:
+    """UTF-8 バイト上限内に収まるように安全に文字列を切り詰める。"""
+    if max_bytes <= 0:
+        return ""
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    suffix = "\n...(truncated)"
+    suffix_bytes = len(suffix.encode("utf-8"))
+    if max_bytes <= suffix_bytes:
+        return encoded[:max_bytes].decode("utf-8", errors="ignore")
+    trimmed = encoded[: max_bytes - suffix_bytes].decode("utf-8", errors="ignore")
+    return trimmed + suffix
+
+
+def _emit_weekly_seo_log(payload: dict[str, Any], max_bytes: int = MAX_LOG_ENTRY_BYTES) -> None:
+    """Cloud Logging 向けの構造化 1 行 JSON ログを stdout へ出力する（シークレットは一切含めない）。"""
+    report_body: dict[str, Any] = {
+        "period": payload.get("period"),
+        "total_queries": payload.get("total_queries"),
+        "top_queries": payload.get("top_queries", []),
+        "weekly_diff": payload.get("weekly_diff"),
+        "health_checks": payload.get("health_checks", []),
+        "report_markdown": payload.get("report_markdown", ""),
+    }
+    log_entry: dict[str, Any] = {
+        "severity": "INFO",
+        "event": "weekly_seo_report",
+        "generated_at": payload.get("generated_at"),
+        "report": report_body,
+    }
+
+    serialized = json.dumps(log_entry, ensure_ascii=False, separators=(",", ":"))
+    if len(serialized.encode("utf-8")) > max_bytes:
+        weekly_diff = report_body.get("weekly_diff")
+        if isinstance(weekly_diff, dict):
+            trimmed_diff = dict(weekly_diff)
+            if isinstance(trimmed_diff.get("new_queries"), list):
+                trimmed_diff["new_queries"] = trimmed_diff["new_queries"][:10]
+            if isinstance(trimmed_diff.get("increased_queries"), list):
+                trimmed_diff["increased_queries"] = trimmed_diff["increased_queries"][:10]
+            report_body["weekly_diff"] = trimmed_diff
+        if isinstance(report_body.get("top_queries"), list):
+            report_body["top_queries"] = report_body["top_queries"][:10]
+        report_body["truncated"] = True
+        serialized = json.dumps(log_entry, ensure_ascii=False, separators=(",", ":"))
+
+    if len(serialized.encode("utf-8")) > max_bytes:
+        markdown = str(report_body.get("report_markdown") or "")
+        report_body["report_markdown"] = ""
+        base_bytes = len(json.dumps(log_entry, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+        # JSON エスケープによる膨張を見込み、余裕をもって切り詰める
+        available = max(0, (max_bytes - base_bytes) // 2)
+        report_body["report_markdown"] = _truncate_utf8(markdown, available)
+        report_body["truncated"] = True
+        serialized = json.dumps(log_entry, ensure_ascii=False, separators=(",", ":"))
+
+    print(serialized, flush=True)
+
+
 @router.post("/internal/weekly-seo")
 def run_weekly_seo_report(
     response: Response,
@@ -435,7 +497,7 @@ def run_weekly_seo_report(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Weekly SEO report error: {exc}") from exc
 
-    return {
+    payload: dict[str, Any] = {
         "status": "ok",
         "generated_at": datetime.now(JST).isoformat(),
         "period": {
@@ -448,3 +510,5 @@ def run_weekly_seo_report(
         "health_checks": health_checks,
         "report_markdown": report_markdown,
     }
+    _emit_weekly_seo_log(payload)
+    return payload
