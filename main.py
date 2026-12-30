@@ -8,7 +8,6 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from google import genai
-from google.genai import types
 from pydantic import BaseModel, Field
 
 from weekly_seo import router as weekly_seo_router
@@ -75,21 +74,28 @@ def get_genai_client() -> genai.Client:
     )
 
 
-def _build_generate_config(
+def _create_interaction(
     *,
+    input_text: str,
     system_instruction: str | None = None,
-    response_mime_type: str | None = None,
     response_schema: type[BaseModel] | None = None,
-) -> types.GenerateContentConfig | None:
-    """指定されたパラメータのみを含む GenerateContentConfig を組み立てる。"""
-    kwargs: dict[str, object] = {}
+):
+    """Interactions API で単発推論を実行する（store=False でステートレス実行）。"""
+    client = get_genai_client()
+    kwargs: dict[str, object] = {
+        "model": MODEL_NAME,
+        "input": input_text,
+        "store": False,
+    }
     if system_instruction:
         kwargs["system_instruction"] = system_instruction
-    if response_mime_type:
-        kwargs["response_mime_type"] = response_mime_type
     if response_schema is not None:
-        kwargs["response_schema"] = response_schema
-    return types.GenerateContentConfig(**kwargs) if kwargs else None
+        kwargs["response_format"] = {
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": response_schema.model_json_schema(),
+        }
+    return client.interactions.create(**kwargs)
 
 
 class ChatRequest(BaseModel):
@@ -103,7 +109,7 @@ class ChatRequest(BaseModel):
         default=None,
         ge=0.0,
         le=2.0,
-        description="出力のランダム性 (0.0〜2.0)",
+        description="非推奨・互換維持のみ（Interactions API / Gemini 4 系では無視されます）",
     )
 
 
@@ -116,10 +122,10 @@ class SummarizeRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=8000, description="要約・構造化したいテキスト")
     language: str = Field(default="ja", max_length=20, description="出力言語（例: ja, en）")
     temperature: float | None = Field(
-        default=0.2,
+        default=None,
         ge=0.0,
         le=2.0,
-        description="出力のランダム性 (0.0〜2.0)",
+        description="非推奨・互換維持のみ（Interactions API / Gemini 4 系では無視されます）",
     )
 
 
@@ -151,10 +157,10 @@ class CmaAnalyzeRequest(BaseModel):
         description="特に着目したい観点（任意）",
     )
     temperature: float | None = Field(
-        default=0.2,
+        default=None,
         ge=0.0,
         le=2.0,
-        description="出力のランダム性 (0.0〜2.0)",
+        description="非推奨・互換維持のみ（Interactions API / Gemini 4 系では無視されます）",
     )
 
 
@@ -240,7 +246,7 @@ def index() -> str:
     <li><code>GET /</code> — この稼働確認ページ</li>
     <li><code>GET /ui</code> — <a href="/ui">テスト用フロントエンド UI（/chat・/summarize）</a></li>
     <li><code>GET /health</code> — ヘルスチェック（<code>{{"status": "ok"}}</code>）</li>
-    <li><code>POST /chat</code> — テキスト生成（<code>system_instruction</code> / <code>temperature</code> 対応）</li>
+    <li><code>POST /chat</code> — テキスト生成（<code>system_instruction</code> 対応）</li>
     <li><code>POST /summarize</code> — 構造化出力 JSON 応答（タイトル・要約・箇条書き・タグ・トーン）</li>
     <li><code>POST /cma-analyze</code> — CMA 5層構造モデルに基づく非診断的構造整理（JSON 応答）</li>
     <li><code>GET /docs</code> — <a href="/docs">Swagger UI（ブラウザから API を試せます）</a></li>
@@ -268,18 +274,13 @@ def health() -> dict[str, str]:
 @app.post("/chat", response_model=ChatResponse, dependencies=[Depends(verify_api_key)])
 def chat(request: ChatRequest) -> ChatResponse:
     try:
-        client = get_genai_client()
-        config = _build_generate_config(
+        interaction = _create_interaction(
+            input_text=request.prompt,
             system_instruction=request.system_instruction,
-        )
-        response = client.models.generate_content(
-            model=MODEL_NAME,
-            contents=request.prompt,
-            config=config,
         )
         return ChatResponse(
             model=MODEL_NAME,
-            reply=(response.text or "").strip(),
+            reply=(interaction.output_text or "").strip(),
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Gemini API error: {exc}") from exc
@@ -288,20 +289,14 @@ def chat(request: ChatRequest) -> ChatResponse:
 @app.post("/summarize", response_model=SummarizeResponse, dependencies=[Depends(verify_api_key)])
 def summarize(request: SummarizeRequest) -> SummarizeResponse:
     try:
-        client = get_genai_client()
-        config = _build_generate_config(
+        interaction = _create_interaction(
+            input_text=request.text,
             system_instruction=(
                 f"与えられたテキストを分析し、指定の JSON スキーマに従って {request.language} で構造化してください。"
             ),
-            response_mime_type="application/json",
             response_schema=SummaryResult,
         )
-        response = client.models.generate_content(
-            model=MODEL_NAME,
-            contents=request.text,
-            config=config,
-        )
-        raw_text = (response.text or "").strip()
+        raw_text = (interaction.output_text or "").strip()
         if not raw_text:
             raise ValueError("Empty response from Gemini API")
         result = SummaryResult.model_validate_json(raw_text)
@@ -324,22 +319,16 @@ CMA_SYSTEM_INSTRUCTION = (
 @app.post("/cma-analyze", response_model=CmaAnalyzeResponse, dependencies=[Depends(verify_api_key)])
 def cma_analyze(request: CmaAnalyzeRequest) -> CmaAnalyzeResponse:
     try:
-        client = get_genai_client()
         user_content = request.text
         if request.focus and request.focus.strip():
             user_content = f"【着目したい観点】\n{request.focus.strip()}\n\n【対象テキスト】\n{request.text}"
 
-        config = _build_generate_config(
+        interaction = _create_interaction(
+            input_text=user_content,
             system_instruction=CMA_SYSTEM_INSTRUCTION,
-            response_mime_type="application/json",
             response_schema=CmaAnalysisResult,
         )
-        response = client.models.generate_content(
-            model=MODEL_NAME,
-            contents=user_content,
-            config=config,
-        )
-        raw_text = (response.text or "").strip()
+        raw_text = (interaction.output_text or "").strip()
         if not raw_text:
             raise ValueError("Empty response from Gemini API")
         result = CmaAnalysisResult.model_validate_json(raw_text)

@@ -406,11 +406,12 @@ def analyze_queries_with_gemini(
   - 主要公開URL（`/`、`/.well-known/health`、`/llms.txt`、`/sitemap-index.xml`）の HTTP ステータス一覧を表または箇条書きで示し、稼働状況と異常時の確認ポイントを簡潔に報告する。
 """
 
-    response = client.models.generate_content(
+    interaction = client.interactions.create(
         model=MODEL_NAME,
-        contents=prompt,
+        input=prompt,
+        store=False,
     )
-    return (response.text or "").strip()
+    return (interaction.output_text or "").strip()
 
 
 def _truncate_utf8(text: str, max_bytes: int) -> str:

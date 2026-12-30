@@ -173,34 +173,6 @@
 
     .field { margin-bottom: 14px; }
 
-    .row-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-    }
-
-    @media (max-width: 640px) {
-      .row-2 { grid-template-columns: 1fr; }
-    }
-
-    .range-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .range-wrap input[type="range"] {
-      flex: 1;
-    }
-
-    .range-val {
-      min-width: 36px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      font-weight: 600;
-      font-size: 0.9rem;
-    }
-
     .btn-primary {
       background: var(--accent);
       color: #fff;
@@ -371,18 +343,9 @@
           <label for="chatPrompt">プロンプト（必須・最大4000文字）</label>
           <textarea id="chatPrompt" required maxlength="4000" placeholder="例: Cloud Run のメリットを3つ教えて"></textarea>
         </div>
-        <div class="row-2">
-          <div class="field">
-            <label for="chatSystem">System Instruction（任意・最大2000文字）</label>
-            <input id="chatSystem" type="text" maxlength="2000" placeholder="例: 初心者向けに簡潔に答えてください" />
-          </div>
-          <div class="field">
-            <label for="chatTemp">Temperature</label>
-            <div class="range-wrap">
-              <input id="chatTemp" type="range" min="0" max="2" step="0.1" value="0.7" />
-              <span id="chatTempVal" class="range-val">0.7</span>
-            </div>
-          </div>
+        <div class="field">
+          <label for="chatSystem">System Instruction（任意・最大2000文字）</label>
+          <input id="chatSystem" type="text" maxlength="2000" placeholder="例: 初心者向けに簡潔に答えてください" />
         </div>
         <button type="submit" class="btn-primary" id="chatSubmit">送信する</button>
         <span id="chatMeta" class="status-line"></span>
@@ -403,21 +366,12 @@
             placeholder="ここに長文やメモを貼り付けてください..."
           ></textarea>
         </div>
-        <div class="row-2">
-          <div class="field">
-            <label for="sumLang">出力言語</label>
-            <select id="sumLang">
-              <option value="ja" selected>日本語 (ja)</option>
-              <option value="en">English (en)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="sumTemp">Temperature</label>
-            <div class="range-wrap">
-              <input id="sumTemp" type="range" min="0" max="2" step="0.1" value="0.2" />
-              <span id="sumTempVal" class="range-val">0.2</span>
-            </div>
-          </div>
+        <div class="field">
+          <label for="sumLang">出力言語</label>
+          <select id="sumLang">
+            <option value="ja" selected>日本語 (ja)</option>
+            <option value="en">English (en)</option>
+          </select>
         </div>
         <button type="submit" class="btn-primary" id="sumSubmit">構造化要約を実行</button>
         <span id="sumMeta" class="status-line"></span>
@@ -502,15 +456,6 @@
       });
     });
 
-    // Range sliders
-    const chatTemp = document.getElementById("chatTemp");
-    const chatTempVal = document.getElementById("chatTempVal");
-    chatTemp.addEventListener("input", () => { chatTempVal.textContent = chatTemp.value; });
-
-    const sumTemp = document.getElementById("sumTemp");
-    const sumTempVal = document.getElementById("sumTempVal");
-    sumTemp.addEventListener("input", () => { sumTempVal.textContent = sumTemp.value; });
-
     // Chat submit
     document.getElementById("chatForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -527,7 +472,6 @@
       try {
         const payload = {
           prompt: document.getElementById("chatPrompt").value,
-          temperature: Number(chatTemp.value),
         };
         const sys = document.getElementById("chatSystem").value.trim();
         if (sys) payload.system_instruction = sys;
@@ -562,7 +506,6 @@
         const payload = {
           text: document.getElementById("sumText").value,
           language: document.getElementById("sumLang").value,
-          temperature: Number(sumTemp.value),
         };
         const { data, elapsed } = await postJson("/summarize", payload);
         const r = data.result;

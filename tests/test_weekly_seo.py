@@ -210,8 +210,8 @@ class WeeklySeoUnitTests(unittest.TestCase):
         ]
 
         fake_client = MagicMock()
-        fake_client.models.generate_content.return_value = types.SimpleNamespace(
-            text="## レポート\n4. 今週の新着・急上昇クエリ速報\n5. 公式サイト・SEOファイル稼働チェック結果"
+        fake_client.interactions.create.return_value = types.SimpleNamespace(
+            output_text="## レポート\n4. 今週の新着・急上昇クエリ速報\n5. 公式サイト・SEOファイル稼働チェック結果"
         )
 
         with patch.object(weekly_seo, "get_genai_client", return_value=fake_client):
@@ -224,8 +224,10 @@ class WeeklySeoUnitTests(unittest.TestCase):
         self.assertIn("4. 今週の新着・急上昇クエリ速報", report)
         self.assertIn("5. 公式サイト・SEOファイル稼働チェック結果", report)
 
-        call_kwargs = fake_client.models.generate_content.call_args.kwargs
-        prompt = call_kwargs["contents"]
+        call_kwargs = fake_client.interactions.create.call_args.kwargs
+        self.assertEqual(call_kwargs["model"], weekly_seo.MODEL_NAME)
+        self.assertFalse(call_kwargs["store"])
+        prompt = call_kwargs["input"]
         self.assertIn("4. **今週の新着・急上昇クエリ速報**", prompt)
         self.assertIn("5. **公式サイト・SEOファイル稼働チェック結果**", prompt)
         self.assertIn("非診断・構造分析のトーンを維持", prompt)
@@ -391,11 +393,16 @@ class EndpointsRegressionTests(unittest.TestCase):
         fake_client = MagicMock()
 
         with patch.object(main, "API_KEY", ""), patch.object(main, "get_genai_client", return_value=fake_client):
-            # 2. POST /chat
-            fake_client.models.generate_content.return_value = types.SimpleNamespace(text="テスト応答です。")
-            chat_res = self.client.post("/chat", json={"prompt": "こんにちは"})
+            # 2. POST /chat（後方互換のため temperature を渡してもエラーにならず SDK へ送られない）
+            fake_client.interactions.create.return_value = types.SimpleNamespace(output_text="テスト応答です。")
+            chat_res = self.client.post("/chat", json={"prompt": "こんにちは", "temperature": 0.7})
             self.assertEqual(chat_res.status_code, 200)
             self.assertEqual(chat_res.json()["reply"], "テスト応答です。")
+            chat_kwargs = fake_client.interactions.create.call_args.kwargs
+            self.assertEqual(chat_kwargs["model"], main.MODEL_NAME)
+            self.assertEqual(chat_kwargs["input"], "こんにちは")
+            self.assertFalse(chat_kwargs["store"])
+            self.assertNotIn("temperature", chat_kwargs)
 
             # 3. POST /summarize
             summary_payload = {
@@ -405,12 +412,17 @@ class EndpointsRegressionTests(unittest.TestCase):
                 "tags": ["tag1", "tag2", "tag3"],
                 "sentiment": "neutral",
             }
-            fake_client.models.generate_content.return_value = types.SimpleNamespace(
-                text=json.dumps(summary_payload, ensure_ascii=False)
+            fake_client.interactions.create.return_value = types.SimpleNamespace(
+                output_text=json.dumps(summary_payload, ensure_ascii=False)
             )
             sum_res = self.client.post("/summarize", json={"text": "要約対象の本文です。"})
             self.assertEqual(sum_res.status_code, 200)
             self.assertEqual(sum_res.json()["result"]["title"], "テスト要約")
+            sum_kwargs = fake_client.interactions.create.call_args.kwargs
+            self.assertFalse(sum_kwargs["store"])
+            self.assertEqual(sum_kwargs["response_format"]["type"], "text")
+            self.assertEqual(sum_kwargs["response_format"]["mime_type"], "application/json")
+            self.assertEqual(sum_kwargs["response_format"]["schema"], main.SummaryResult.model_json_schema())
 
             # 4. POST /cma-analyze
             cma_payload = {
@@ -420,12 +432,18 @@ class EndpointsRegressionTests(unittest.TestCase):
                 "research_questions": ["制度的無応答が生じる条件は何か"],
                 "non_diagnostic_note": "個人の診断や臨床助言は行いません。",
             }
-            fake_client.models.generate_content.return_value = types.SimpleNamespace(
-                text=json.dumps(cma_payload, ensure_ascii=False)
+            fake_client.interactions.create.return_value = types.SimpleNamespace(
+                output_text=json.dumps(cma_payload, ensure_ascii=False)
             )
             cma_res = self.client.post("/cma-analyze", json={"text": "構造整理対象の研究メモです。"})
             self.assertEqual(cma_res.status_code, 200)
             self.assertEqual(cma_res.json()["result"]["overview"], "非診断的・構造的観点からの整理です。")
+            cma_kwargs = fake_client.interactions.create.call_args.kwargs
+            self.assertFalse(cma_kwargs["store"])
+            self.assertEqual(cma_kwargs["system_instruction"], main.CMA_SYSTEM_INSTRUCTION)
+            self.assertEqual(cma_kwargs["response_format"]["type"], "text")
+            self.assertEqual(cma_kwargs["response_format"]["mime_type"], "application/json")
+            self.assertEqual(cma_kwargs["response_format"]["schema"], main.CmaAnalysisResult.model_json_schema())
 
 
 if __name__ == "__main__":
